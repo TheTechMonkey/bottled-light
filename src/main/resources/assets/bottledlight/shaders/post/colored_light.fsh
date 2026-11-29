@@ -97,6 +97,12 @@ void main() {
     float colorizedLuma = max(dot(colorized, vec3(0.2126, 0.7152, 0.0722)), 0.00001);
     colorized *= sceneLuma / colorizedLuma;
 
+    // Multiplying alone can't tint a surface that has little of the light's color
+    // (blue light on wood, dirt or grass), so blend in the light's own chroma at
+    // the surface's existing brightness.
+    vec3 chromaTarget = clamp(lightColor / lightLuma, vec3(0.0), vec3(8.0)) * sceneLuma;
+    colorized = mix(colorized, chromaTarget, 0.4);
+
     float blendAmount = smoothstep(0.0, 1.0, min(accumulatedWeight, 1.0))
         * clamp(EffectData.x, 0.0, 1.0);
     vec3 result = mix(sceneLinear, colorized, blendAmount);

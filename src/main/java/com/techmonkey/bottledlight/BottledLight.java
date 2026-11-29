@@ -59,6 +59,7 @@ public class BottledLight implements ModInitializer {
                                 .setId(ResourceKey.create(Registries.BLOCK, blockId))
                                 .noCollision()
                                 .noOcclusion()
+                                .replaceable()
                                 .strength(0.3F)
                                 .sound(net.minecraft.world.level.block.SoundType.GLASS)
                                 .lightLevel(state -> state.getValue(BottledLightBlock.LEVEL))

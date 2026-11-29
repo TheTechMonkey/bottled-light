@@ -19,7 +19,7 @@ public final class BottledLightColors {
             case LIGHT_GRAY -> 0xC6CED7;
             case CYAN -> 0x31E6E6;
             case PURPLE -> 0xB45CFF;
-            case BLUE -> 0x3B6DFF;
+            case BLUE -> 0x2F5BFF;
             case BROWN -> 0xC06B35;
             case GREEN -> 0x36C85F;
             case RED -> 0xFF3B30;
