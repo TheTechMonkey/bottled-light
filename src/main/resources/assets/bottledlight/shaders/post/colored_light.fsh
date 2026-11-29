@@ -101,7 +101,20 @@ void main() {
     // (blue light on wood, dirt or grass), so blend in the light's own chroma at
     // the surface's existing brightness.
     vec3 chromaTarget = clamp(lightColor / lightLuma, vec3(0.0), vec3(8.0)) * sceneLuma;
-    colorized = mix(colorized, chromaTarget, 0.4);
+    // Scale by how saturated the light is, so white (and gray) lights leave the
+    // surface's own colors alone instead of washing them toward gray.
+    float lightMax = max(max(lightColor.r, lightColor.g), lightColor.b);
+    float lightMin = min(min(lightColor.r, lightColor.g), lightColor.b);
+    float lightSaturation = clamp((lightMax - lightMin) / max(lightMax, 0.0001), 0.0, 1.0);
+    colorized = mix(colorized, chromaTarget, 0.4 * lightSaturation);
+
+    // Keep bright surfaces bright: pull out-of-range colors back toward gray at
+    // the same brightness instead of letting a channel clip.
+    float colorizedMax = max(max(colorized.r, colorized.g), colorized.b);
+    if (colorizedMax > 1.0) {
+        float gray = dot(colorized, vec3(0.2126, 0.7152, 0.0722));
+        colorized = gray + (colorized - gray) * clamp((1.0 - gray) / max(colorizedMax - gray, 0.0001), 0.0, 1.0);
+    }
 
     float blendAmount = smoothstep(0.0, 1.0, min(accumulatedWeight, 1.0))
         * clamp(EffectData.x, 0.0, 1.0);
