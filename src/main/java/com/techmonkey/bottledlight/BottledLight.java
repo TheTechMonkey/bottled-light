@@ -61,7 +61,7 @@ public class BottledLight implements ModInitializer {
                                 .noOcclusion()
                                 .replaceable()
                                 .strength(0.3F)
-                                .sound(net.minecraft.world.level.block.SoundType.GLASS)
+                                .sound(net.minecraft.world.level.block.sounds.BlockSoundSets.GLASS)
                                 .lightLevel(state -> state.getValue(BottledLightBlock.LEVEL))
                 )
         );
@@ -133,7 +133,7 @@ public class BottledLight implements ModInitializer {
                 }
 
                 if (success) {
-                    world.playSound(null, posToPlace, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 0.9F, 1.15F);
+                    SoundEvents.GLASS.breakSound().ifPresent(sound -> world.playSound(null, posToPlace, sound.value(), SoundSource.BLOCKS, 0.9F, 1.15F));
                     spawnFizz((ServerLevel) world, posToPlace, 15);
 
                     if (!player.isCreative()) {
@@ -172,7 +172,7 @@ public class BottledLight implements ModInitializer {
                     if (lightState.getValue(BottledLightBlock.WATERLOGGED)) {
                         world.setBlock(posToDim,
                                 net.minecraft.world.level.material.Fluids.WATER
-                                        .getSource(false).createLegacyBlock(),
+                                        .getSource().createLegacyBlock(),
                                 3);
                     } else {
                         world.removeBlock(posToDim, false);

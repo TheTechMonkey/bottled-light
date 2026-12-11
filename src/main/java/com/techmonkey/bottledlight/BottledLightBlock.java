@@ -62,7 +62,7 @@ public class BottledLightBlock extends Block implements SimpleWaterloggedBlock {
     @Override
     protected FluidState getFluidState(BlockState state) {
         return state.getValue(WATERLOGGED)
-                ? Fluids.WATER.getSource(false)
+                ? Fluids.WATER.getSource()
                 : super.getFluidState(state);
     }
 

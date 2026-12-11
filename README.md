@@ -4,9 +4,9 @@ A Fabric mod that lets you craft and place invisible light sources. Hold Bottled
 
 ## Requirements
 
-- Minecraft 26.3
-- Fabric Loader 0.19.5 or newer
-- Fabric API 0.161.0+26.3 or newer
+- Minecraft 26.4
+- Fabric Loader 0.20.1 or newer
+- Fabric API 0.169.3+26.4 or newer
 - Java 25
 
 ## Building

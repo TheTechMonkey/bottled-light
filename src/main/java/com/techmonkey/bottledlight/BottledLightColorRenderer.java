@@ -1,6 +1,7 @@
 package com.techmonkey.bottledlight;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -11,17 +12,15 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline.Snippet;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.techmonkey.bottledlight.mixin.RenderPipelinesAccessor;
 import java.util.List;
-import java.util.Optional;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderPassRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MappableRingBuffer;
+import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
@@ -31,8 +30,9 @@ import org.joml.Matrix4f;
 final class BottledLightColorRenderer {
     private static final int SHADER_MAX_LIGHTS = 64;
     private static final int UBO_SIZE = 2352;
-    private static final RenderPipeline PIPELINE = RenderPipelinesAccessor.bottledlight$register(
-            RenderPipeline.builder(new Snippet[] {RenderPipelinesAccessor.bottledlight$getGlobalsSnippet()})
+    // 26.4: pipelines compile on first use, so there is no registration step any more.
+    private static final RenderPipeline PIPELINE =
+            RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
                     .withLocation(Identifier.fromNamespaceAndPath("bottledlight", "pipeline/colored_light"))
                     .withVertexShader("core/screenquad")
                     .withFragmentShader(Identifier.fromNamespaceAndPath("bottledlight", "post/colored_light"))
@@ -43,7 +43,7 @@ final class BottledLightColorRenderer {
                             .build())
                     .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
                     .withColorTargetState(ColorTargetState.DEFAULT)
-                    .build());
+                    .build();
 
     private static MappableRingBuffer uniforms;
     private static TextureTarget sceneCopy;
@@ -53,7 +53,7 @@ final class BottledLightColorRenderer {
     private BottledLightColorRenderer() {
     }
 
-    static void render(LevelRenderContext context) {
+    static void render(LevelRenderPassRenderContext context) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) return;
 
@@ -122,8 +122,9 @@ final class BottledLightColorRenderer {
     }
 
     private static void draw(CommandEncoder encoder, GpuTextureView target, GpuBuffer data, RenderTarget main) {
-        try (RenderPass pass = encoder.createRenderPass(() -> "Bottled Light colored light", target, Optional.empty())) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
+        try (RenderPass pass = encoder.createRenderPass(() -> "Bottled Light colored light",
+                RenderPassLayouts.COLOR_ONLY, target)) {
+            pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE, pass.activeSubpass()));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("ColoredLightData", data);
             pass.setUniform("DiffuseSampler", sceneCopy.getColorTextureView(),

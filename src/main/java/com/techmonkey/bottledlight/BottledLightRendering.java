@@ -2,11 +2,11 @@ package com.techmonkey.bottledlight;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderPassRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 
 public final class BottledLightRendering {
-    private static LevelRenderContext pendingContext;
+    private static LevelRenderPassRenderContext pendingContext;
 
     private BottledLightRendering() {
     }
@@ -24,7 +24,7 @@ public final class BottledLightRendering {
     }
 
     public static void afterLevelRender() {
-        LevelRenderContext context = pendingContext;
+        LevelRenderPassRenderContext context = pendingContext;
         pendingContext = null;
         if (context != null) BottledLightColorRenderer.render(context);
     }
