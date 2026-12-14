@@ -34,7 +34,7 @@ final class BottledLightColorRenderer {
     private static final RenderPipeline PIPELINE =
             RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
                     .withLocation(Identifier.fromNamespaceAndPath("bottledlight", "pipeline/colored_light"))
-                    .withVertexShader("core/screenquad")
+                    .withVertexShader("core/screentriangle")
                     .withFragmentShader(Identifier.fromNamespaceAndPath("bottledlight", "post/colored_light"))
                     .withBindGroupLayout(BindGroupLayout.builder()
                             .withUniform("DiffuseSampler", UniformType.COMBINED_IMAGE_SAMPLER)
@@ -121,10 +121,20 @@ final class BottledLightColorRenderer {
         }
     }
 
+    private static boolean disabled;
+
     private static void draw(CommandEncoder encoder, GpuTextureView target, GpuBuffer data, RenderTarget main) {
+        if (disabled) return;
         try (RenderPass pass = encoder.createRenderPass(() -> "Bottled Light colored light",
                 RenderPassLayouts.COLOR_ONLY, target)) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE, pass.activeSubpass()));
+            try {
+                pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE, pass.activeSubpass()));
+            } catch (IllegalStateException e) {
+                // A missing or broken shader should switch the effect off, never crash the game.
+                disabled = true;
+                System.out.println("[bottledlight] Colored light effect disabled: " + e.getMessage());
+                return;
+            }
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("ColoredLightData", data);
             pass.setUniform("DiffuseSampler", sceneCopy.getColorTextureView(),
