@@ -84,8 +84,7 @@ final class BottledLightColorRenderer {
             colors[offset + 1] = (light.rgb() >> 8 & 0xFF) / 255.0F;
             colors[offset + 2] = (light.rgb() & 0xFF) / 255.0F;
             colors[offset + 3] = light.intensity();
-            unwarm[i] = shaderPack
-                    ? 1.0F - daylight * minecraft.level.getBrightness(LightLayer.SKY, light.pos()) / 15.0F : 0.0F;
+            unwarm[i] = 1.0F - daylight * minecraft.level.getBrightness(LightLayer.SKY, light.pos()) / 15.0F;
         }
 
         Matrix4f projection = new Matrix4f(camera.projectionMatrix);
@@ -93,7 +92,7 @@ final class BottledLightColorRenderer {
         Matrix4f viewRotation = new Matrix4f(camera.viewRotationMatrix);
         Matrix4f inverseViewRotation = new Matrix4f(viewRotation).invert();
         fillUniforms(inverseProjection, inverseViewRotation, projection, viewRotation,
-                main.width, main.height, count, positions, colors, unwarm);
+                main.width, main.height, count, shaderPack, positions, colors, unwarm);
 
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
         encoder.copyTextureToTexture(main.getColorTexture(), sceneCopy.getColorTexture(), 0, 0, 0, 0, 0, main.width, main.height);
@@ -104,7 +103,7 @@ final class BottledLightColorRenderer {
     private static void fillUniforms(
             Matrix4f inverseProjection, Matrix4f inverseViewRotation,
             Matrix4f projection, Matrix4f viewRotation,
-            int outputWidth, int outputHeight, int count,
+            int outputWidth, int outputHeight, int count, boolean shaderPack,
             float[] positions, float[] colors, float[] unwarm) {
         try (MappedView mapped = uniforms.currentBuffer().map(false, true)) {
             Std140Builder builder = Std140Builder.intoBuffer(mapped.data())
@@ -112,7 +111,7 @@ final class BottledLightColorRenderer {
                     .putMat4f(inverseViewRotation)
                     .putMat4f(projection)
                     .putMat4f(viewRotation)
-                    .putVec4(outputWidth, outputHeight, count, 0.0F)
+                    .putVec4(outputWidth, outputHeight, count, shaderPack ? 1.0F : 0.0F)
                     .putVec4(0.9F, BottledLightManager.SCAN_RADIUS, 1.15F, 1.0F)
                     .putVec4(RenderSystem.getDevice().getDeviceInfo().isZZeroToOne() ? 1.0F : 0.0F,
                             0.55F, 0.0F, 0.0F);

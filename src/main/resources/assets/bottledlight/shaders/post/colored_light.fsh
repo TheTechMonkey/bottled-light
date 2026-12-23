@@ -16,7 +16,7 @@ layout(std140) uniform ColoredLightData {
     vec4 Reserved;
     vec4 LightPosRadius[MAX_LIGHTS];
     vec4 LightColorIntensity[MAX_LIGHTS];
-    // x: how much of the shader pack's orange block light to take back out (0 in daylight or without shaders).
+    // x: how much of the game's warm block light to replace (0 in daylight).
     vec4 LightExtra[MAX_LIGHTS];
 };
 
@@ -60,7 +60,9 @@ void main() {
     vec3 accumulatedTint = vec3(0.0);
     float coloredWeight = 0.0;
     float neutralWeight = 0.0;
-    float unwarmWeight = 0.0;
+    float unwarmReach = 0.0;
+    float coloredReach = 0.0;
+    float closestToFull = 100.0;
     for (int index = 0; index < MAX_LIGHTS; index++) {
         if (index >= lightCount) break;
         vec4 positionRadius = LightPosRadius[index];
@@ -88,10 +90,15 @@ void main() {
         accumulatedTint += tint * weight * colorfulness;
         coloredWeight += weight * colorfulness;
         neutralWeight += weight * (1.0 - colorfulness);
-        unwarmWeight += weight * LightExtra[index].x;
+        // Brightness of the mix falls off with distance, but the color itself reaches as far as the light does.
+        float reach = edge * cameraFade;
+        unwarmReach += reach * LightExtra[index].x;
+        // Blocks away from full light: distance plus what a dimmed light is missing (radius is 4 + 0.6 per level).
+        closestToFull = min(closestToFull, distanceToLight + 15.0 - (positionRadius.w - 4.0) / 0.6);
+        coloredReach += colorIntensity.a * reach * colorfulness;
     }
 
-    if (coloredWeight + unwarmWeight <= 0.0001) {
+    if (coloredWeight + unwarmReach <= 0.0001) {
         fragColor = vec4(max(sceneColor, vec3(0.0)), 1.0);
         return;
     }
@@ -103,16 +110,23 @@ void main() {
     vec3 lightTint = accumulatedTint / max(coloredWeight + NEUTRAL_SHARE * neutralWeight, 1.0e-5);
     float sceneLuma = dot(sceneLinear, LUMA);
 
-    // Shader packs light every block source orange, which turns purple amethyst a dull mauve. Bottled lights
-    // are white or colored, so undo that at the same brightness. Vivid orange things (lava, fire) keep their color.
-    if (unwarmWeight > 0.0001) {
+    // Block light is orange with a shader pack and yellow without one, which turns purple amethyst a dull mauve.
+    // Replace that with a soft white under white lights and with nothing under colored ones, at the same brightness.
+    if (unwarmReach > 0.0001) {
         const vec3 PACK_BLOCK_LIGHT = vec3(1.0, 0.586, 0.434);
-        float warmMax = max(max(sceneLinear.r, sceneLinear.g), sceneLinear.b);
-        float orange = sceneLinear.r >= sceneLinear.g && sceneLinear.g >= sceneLinear.b
-            ? smoothstep(0.75, 0.95, 1.0 - sceneLinear.b / max(warmMax, 1.0e-5)) : 0.0;
-        vec3 unwarmed = sceneLinear / PACK_BLOCK_LIGHT;
-        unwarmed *= sceneLuma / max(dot(unwarmed, LUMA), 1.0e-6);
-        sceneLinear = mix(sceneLinear, unwarmed, smoothstep(0.0, 1.0, min(unwarmWeight, 1.0)) * (1.0 - orange));
+        const vec3 VANILLA_BLOCK_LIGHT = vec3(1.0, 0.764, 0.394);
+        const vec3 SOFT_WHITE = vec3(1.18, 0.96, 0.85);
+        // The vanilla light is already white right beside a full light and yellow from about two blocks out.
+        vec3 lightWas = OutputData.w > 0.5 ? PACK_BLOCK_LIGHT
+            : mix(vec3(1.0), VANILLA_BLOCK_LIGHT, smoothstep(0.6, 2.4, closestToFull));
+        vec3 lightIs = mix(vec3(1.0), SOFT_WHITE, neutralWeight / max(neutralWeight + coloredWeight, 1.0e-5));
+        // Things that glow orange themselves (lava, fire) keep their color.
+        float brightest = max(max(sceneLinear.r, sceneLinear.g), sceneLinear.b);
+        float glowing = sceneLinear.r >= sceneLinear.g && sceneLinear.g >= sceneLinear.b
+            ? smoothstep(0.75, 0.95, 1.0 - sceneLinear.b / max(brightest, 1.0e-5)) * smoothstep(0.35, 0.6, brightest) : 0.0;
+        vec3 relit = sceneLinear * lightIs / lightWas;
+        relit *= sceneLuma / max(dot(relit, LUMA), 1.0e-6);
+        sceneLinear = mix(sceneLinear, relit, smoothstep(0.0, 1.0, min(unwarmReach, 1.0)) * (1.0 - glowing));
     }
     vec3 ownChroma = sceneLinear - sceneLuma;
     vec3 tintChroma = lightTint * sceneLuma;
@@ -125,7 +139,7 @@ void main() {
     // Opposite colors cancel to gray, so a vivid surface takes little of a light that opposes it.
     float opposing = vivid * clamp(0.6 - 0.6 * alignment, 0.0, 1.0);
 
-    float blendAmount = smoothstep(0.0, 1.0, min(coloredWeight, 1.0))
+    float blendAmount = smoothstep(0.0, 1.0, min(coloredReach, 1.0))
         * clamp(EffectData.x, 0.0, 1.0);
     vec3 chroma = ownChroma + tintChroma * (0.75 * (1.0 - 0.85 * opposing) * blendAmount);
     // A vivid surface never ends up less colorful than it started.
