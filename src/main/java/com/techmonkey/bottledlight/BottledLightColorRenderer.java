@@ -107,7 +107,7 @@ final class BottledLightColorRenderer {
                     .putMat4f(projection)
                     .putMat4f(viewRotation)
                     .putVec4(outputWidth, outputHeight, count, 0.0F)
-                    .putVec4(0.72F, BottledLightManager.SCAN_RADIUS, 1.15F, 1.0F)
+                    .putVec4(0.9F, BottledLightManager.SCAN_RADIUS, 1.15F, 1.0F)
                     .putVec4(RenderSystem.getDevice().getDeviceInfo().isZZeroToOne() ? 1.0F : 0.0F,
                             0.55F, 0.0F, 0.0F);
             for (int i = 0; i < SHADER_MAX_LIGHTS; i++) {

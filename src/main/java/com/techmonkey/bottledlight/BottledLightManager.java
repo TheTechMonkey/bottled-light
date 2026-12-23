@@ -90,7 +90,6 @@ final class BottledLightManager {
 
         boolean changed = CHUNK_CACHE.keySet().removeIf(key -> !desiredChunks.contains(key));
         ArrayList<ScanCandidate> candidates = new ArrayList<>(desiredChunks.size());
-        long currentChunk = ChunkPos.pack(centerChunkX, centerChunkZ);
 
         for (long key : desiredChunks) {
             ChunkLightCache cache = CHUNK_CACHE.get(key);
@@ -99,7 +98,8 @@ final class BottledLightManager {
             int distanceSquared = dx * dx + dz * dz;
             long age = cache.lastScanTick == Long.MIN_VALUE
                     ? Long.MAX_VALUE : gameTime - cache.lastScanTick;
-            boolean current = key == currentChunk;
+            // The chunks around the player refresh every time, so placing or dyeing a light shows at once.
+            boolean current = Math.abs(dx) <= 1 && Math.abs(dz) <= 1;
             if (cache.lastScanTick == Long.MIN_VALUE
                     || current && age >= RESCAN_INTERVAL_TICKS
                     || age >= BACKGROUND_REFRESH_TICKS) {
@@ -109,10 +109,12 @@ final class BottledLightManager {
 
         candidates.sort(Comparator.comparing(ScanCandidate::currentChunk).reversed()
                 .thenComparing(candidate -> candidate.lastScanTick() != Long.MIN_VALUE)
-                .thenComparingInt(ScanCandidate::chunkDistanceSquared)
-                .thenComparingLong(ScanCandidate::lastScanTick));
+                // Oldest first, so distant chunks get their turn too.
+                .thenComparingLong(ScanCandidate::lastScanTick)
+                .thenComparingInt(ScanCandidate::chunkDistanceSquared));
 
-        int scans = Math.min(CHUNK_SCAN_BUDGET, candidates.size());
+        int nearby = (int) candidates.stream().filter(ScanCandidate::currentChunk).count();
+        int scans = Math.min(nearby + CHUNK_SCAN_BUDGET, candidates.size());
         for (int index = 0; index < scans; index++) {
             ScanCandidate candidate = candidates.get(index);
             int chunkX = ChunkPos.getX(candidate.key());
