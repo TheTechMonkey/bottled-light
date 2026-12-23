@@ -23,13 +23,14 @@ import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 /** Minimal colored-light post-process derived from LumaLight under the MIT license. */
 final class BottledLightColorRenderer {
     private static final int SHADER_MAX_LIGHTS = 64;
-    private static final int UBO_SIZE = 2352;
+    private static final int UBO_SIZE = 3376;
     // 26.4: pipelines compile on first use, so there is no registration step any more.
     private static final RenderPipeline PIPELINE =
             RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
@@ -69,6 +70,9 @@ final class BottledLightColorRenderer {
         int count = Math.min(lights.size(), BottledLightManager.MAX_LIGHTS);
         float[] positions = new float[SHADER_MAX_LIGHTS * 4];
         float[] colors = new float[SHADER_MAX_LIGHTS * 4];
+        float[] unwarm = new float[SHADER_MAX_LIGHTS];
+        boolean shaderPack = ShaderPackCheck.inUse();
+        float daylight = Math.clamp(1.0F - minecraft.level.getSkyDarken() / 11.0F, 0.0F, 1.0F);
         for (int i = 0; i < count; i++) {
             BottledLightSource light = lights.get(i);
             int offset = i * 4;
@@ -80,6 +84,8 @@ final class BottledLightColorRenderer {
             colors[offset + 1] = (light.rgb() >> 8 & 0xFF) / 255.0F;
             colors[offset + 2] = (light.rgb() & 0xFF) / 255.0F;
             colors[offset + 3] = light.intensity();
+            unwarm[i] = shaderPack
+                    ? 1.0F - daylight * minecraft.level.getBrightness(LightLayer.SKY, light.pos()) / 15.0F : 0.0F;
         }
 
         Matrix4f projection = new Matrix4f(camera.projectionMatrix);
@@ -87,7 +93,7 @@ final class BottledLightColorRenderer {
         Matrix4f viewRotation = new Matrix4f(camera.viewRotationMatrix);
         Matrix4f inverseViewRotation = new Matrix4f(viewRotation).invert();
         fillUniforms(inverseProjection, inverseViewRotation, projection, viewRotation,
-                main.width, main.height, count, positions, colors);
+                main.width, main.height, count, positions, colors, unwarm);
 
         CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
         encoder.copyTextureToTexture(main.getColorTexture(), sceneCopy.getColorTexture(), 0, 0, 0, 0, 0, main.width, main.height);
@@ -99,7 +105,7 @@ final class BottledLightColorRenderer {
             Matrix4f inverseProjection, Matrix4f inverseViewRotation,
             Matrix4f projection, Matrix4f viewRotation,
             int outputWidth, int outputHeight, int count,
-            float[] positions, float[] colors) {
+            float[] positions, float[] colors, float[] unwarm) {
         try (MappedView mapped = uniforms.currentBuffer().map(false, true)) {
             Std140Builder builder = Std140Builder.intoBuffer(mapped.data())
                     .putMat4f(inverseProjection)
@@ -118,6 +124,7 @@ final class BottledLightColorRenderer {
                 int offset = i * 4;
                 builder.putVec4(colors[offset], colors[offset + 1], colors[offset + 2], colors[offset + 3]);
             }
+            for (int i = 0; i < SHADER_MAX_LIGHTS; i++) builder.putVec4(unwarm[i], 0.0F, 0.0F, 0.0F);
         }
     }
 

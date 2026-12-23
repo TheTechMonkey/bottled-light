@@ -16,6 +16,8 @@ layout(std140) uniform ColoredLightData {
     vec4 Reserved;
     vec4 LightPosRadius[MAX_LIGHTS];
     vec4 LightColorIntensity[MAX_LIGHTS];
+    // x: how much of the shader pack's orange block light to take back out (0 in daylight or without shaders).
+    vec4 LightExtra[MAX_LIGHTS];
 };
 
 layout(location = 0) in vec2 texCoord;
@@ -52,8 +54,13 @@ void main() {
         return;
     }
 
-    vec3 accumulatedColor = vec3(0.0);
-    float accumulatedWeight = 0.0;
+    const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+    // White lights share only this much of the mix, so a few of them don't wash out a colored one.
+    const float NEUTRAL_SHARE = 0.1;
+    vec3 accumulatedTint = vec3(0.0);
+    float coloredWeight = 0.0;
+    float neutralWeight = 0.0;
+    float unwarmWeight = 0.0;
     for (int index = 0; index < MAX_LIGHTS; index++) {
         if (index >= lightCount) break;
         vec4 positionRadius = LightPosRadius[index];
@@ -76,11 +83,15 @@ void main() {
         float lightLuma = dot(linearLight, vec3(0.2126, 0.7152, 0.0722));
         linearLight = mix(vec3(lightLuma), linearLight, clamp(EffectData.z, 0.0, 1.5));
         float weight = colorIntensity.a * attenuation * cameraFade;
-        accumulatedColor += linearLight * weight;
-        accumulatedWeight += weight;
+        vec3 tint = clamp(linearLight / max(dot(linearLight, LUMA), 0.02), vec3(0.0), vec3(3.5)) - 1.0;
+        float colorfulness = smoothstep(0.0, 0.6, length(tint));
+        accumulatedTint += tint * weight * colorfulness;
+        coloredWeight += weight * colorfulness;
+        neutralWeight += weight * (1.0 - colorfulness);
+        unwarmWeight += weight * LightExtra[index].x;
     }
 
-    if (accumulatedWeight <= 0.0001) {
+    if (coloredWeight + unwarmWeight <= 0.0001) {
         fragColor = vec4(max(sceneColor, vec3(0.0)), 1.0);
         return;
     }
@@ -88,12 +99,23 @@ void main() {
     // The block already supplies Minecraft's normal light level. Add the light's color on top of
     // each surface's own color, at the same brightness. Nothing is mixed away: a yellow block under
     // a purple light stays yellow, while gray stone takes the light's color.
-    const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
     vec3 sceneLinear = srgbToLinear(sceneColor);
-    vec3 lightColor = accumulatedColor / accumulatedWeight;
+    vec3 lightTint = accumulatedTint / max(coloredWeight + NEUTRAL_SHARE * neutralWeight, 1.0e-5);
     float sceneLuma = dot(sceneLinear, LUMA);
+
+    // Shader packs light every block source orange, which turns purple amethyst a dull mauve. Bottled lights
+    // are white or colored, so undo that at the same brightness. Vivid orange things (lava, fire) keep their color.
+    if (unwarmWeight > 0.0001) {
+        const vec3 PACK_BLOCK_LIGHT = vec3(1.0, 0.586, 0.434);
+        float warmMax = max(max(sceneLinear.r, sceneLinear.g), sceneLinear.b);
+        float orange = sceneLinear.r >= sceneLinear.g && sceneLinear.g >= sceneLinear.b
+            ? smoothstep(0.75, 0.95, 1.0 - sceneLinear.b / max(warmMax, 1.0e-5)) : 0.0;
+        vec3 unwarmed = sceneLinear / PACK_BLOCK_LIGHT;
+        unwarmed *= sceneLuma / max(dot(unwarmed, LUMA), 1.0e-6);
+        sceneLinear = mix(sceneLinear, unwarmed, smoothstep(0.0, 1.0, min(unwarmWeight, 1.0)) * (1.0 - orange));
+    }
     vec3 ownChroma = sceneLinear - sceneLuma;
-    vec3 tintChroma = (clamp(lightColor / max(dot(lightColor, LUMA), 0.02), vec3(0.0), vec3(3.5)) - 1.0) * sceneLuma;
+    vec3 tintChroma = lightTint * sceneLuma;
 
     float ownStrength = length(ownChroma);
     float alignment = dot(ownChroma, tintChroma) / max(ownStrength * length(tintChroma), 1.0e-7);
@@ -103,7 +125,7 @@ void main() {
     // Opposite colors cancel to gray, so a vivid surface takes little of a light that opposes it.
     float opposing = vivid * clamp(0.6 - 0.6 * alignment, 0.0, 1.0);
 
-    float blendAmount = smoothstep(0.0, 1.0, min(accumulatedWeight, 1.0))
+    float blendAmount = smoothstep(0.0, 1.0, min(coloredWeight, 1.0))
         * clamp(EffectData.x, 0.0, 1.0);
     vec3 chroma = ownChroma + tintChroma * (0.75 * (1.0 - 0.85 * opposing) * blendAmount);
     // A vivid surface never ends up less colorful than it started.

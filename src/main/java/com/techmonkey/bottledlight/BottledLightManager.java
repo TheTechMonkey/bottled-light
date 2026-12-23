@@ -17,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
 
 final class BottledLightManager {
     static final int SCAN_RADIUS = 48;
-    static final int MAX_LIGHTS = 24;
+    static final int MAX_LIGHTS = 64;
 
     private static final int RESCAN_INTERVAL_TICKS = 6;
     private static final int BACKGROUND_REFRESH_TICKS = 40;
